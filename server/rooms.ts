@@ -28,11 +28,11 @@ const LAST_BATTLE_WRITE_THROTTLE = 10;
 
 const RETRY_AFTER_LOGIN = null;
 
-import { FS, Utils, Streams } from "../lib";
-import { type RoomSection, RoomSections } from "./chat-commands/room-settings";
-import { type QueuedHunt } from "./chat-plugins/scavengers";
-import { type ScavengerGameTemplate } from "./chat-plugins/scavenger-games";
-import { type RepeatedPhrase } from "./chat-plugins/repeats";
+import { FS, Utils, Streams } from '../lib';
+import { type RoomSection, RoomSections } from './chat-commands/room-settings';
+import { type QueuedHunt } from './chat-plugins/scavengers/types';
+import { type ScavengerGameTemplate } from './chat-plugins/scavengers/scavenger-games';
+import { type RepeatedPhrase } from './chat-plugins/repeats';
 import {
 	PM as RoomBattlePM,
 	RoomBattle,
