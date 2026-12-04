@@ -17,6 +17,20 @@ const OUTPUT_PATH = path.join(
 	"dev-utility",
 	"relumi-evolution-line-trainer-appearances.csv"
 );
+// Compiled map data (sibling pkmnmap4-relumi checkout) records which teams are
+// alternatives rather than separate trainers.
+const GAME_DATA_PATH = process.env.RELUMI_GAME_DATA || path.join(
+	ROOT,
+	"..",
+	"..",
+	"pkmnmap4-relumi",
+	"gamedata",
+	"compiled",
+	"game-data.json"
+);
+// The asset ships three stacked revisions of the same 2,000 row table and pads
+// the first one with repeated Volkner rows; only the mod's trainer rows fight.
+const LIVE_TRAINER_ROWS = 1110;
 
 const dex = Dex.mod("gen8relumi");
 
@@ -108,10 +122,13 @@ function resolveSpecies(monsNo, formNo, speciesIdByMonsForm) {
 	return id ? dex.species.get(id) : null;
 }
 
+// Maps each trainer team entry (`ID`) to its six-slot team signature. Two rows
+// with the same roster still count as two teams; they are separate battles.
 function collectTeams(trainerRows) {
-	const teams = new Set();
+	const teams = new Map();
 	for (const row of trainerRows) {
-		if (!row.ID) continue;
+		const id = Number(row.ID);
+		if (!id || id >= LIVE_TRAINER_ROWS) continue;
 		const slots = [];
 		for (let slot = 1; slot <= 6; slot++) {
 			const monsNo = Number(row[`P${slot}MonsNo`] || 0);
@@ -120,16 +137,49 @@ function collectTeams(trainerRows) {
 		}
 		const signature = slots.join(",");
 		if (!signature.replace(/,/g, "")) continue;
-		teams.add(signature);
+		teams.set(id, signature);
 	}
 	return teams;
 }
 
+/**
+ * Trainer rows the player can go a whole run without meeting: Dawn/Lucas
+ * teams picked from the player's gender and starter, the rival's starter
+ * teams, and the pools a boss draws one team from.
+ */
+function loadConditionalTeamIds() {
+	let data;
+	try {
+		data = JSON.parse(fs.readFileSync(GAME_DATA_PATH, "utf8"));
+	} catch (err) {
+		throw new Error(`Could not read ${GAME_DATA_PATH}: ${err.message}`);
+	}
+	const conditionalById = new Map();
+	const stray = [];
+	for (const group of data.trainerGroups || []) {
+		const chosenByPlayer = group.rivalFamily === "dawn-lucas" || group.rivalFamily === "cedric";
+		const randomPool = group.teams.length > 1 &&
+			group.teams.every(team => /^Random Team \d+$/.test(team.label || ""));
+		const conditional = chosenByPlayer || randomPool;
+		for (const team of group.teams) {
+			if (team.id >= LIVE_TRAINER_ROWS) stray.push(team.id);
+			// A team some fixed battle also fields is never missable.
+			conditionalById.set(team.id, (conditionalById.get(team.id) ?? true) && conditional);
+		}
+	}
+	if (stray.length) {
+		throw new Error(
+			`Trainer ids past LIVE_TRAINER_ROWS (${LIVE_TRAINER_ROWS}): ${stray.slice(0, 5).join(", ")}`
+		);
+	}
+	return new Set([...conditionalById].filter(([, conditional]) => conditional).map(([id]) => id));
+}
+
 function indexTeams(teams, speciesIdByMonsForm) {
 	const teamsByEntry = new Map();
-	for (const team of teams) {
+	for (const [teamId, signature] of teams) {
 		const entryIds = new Set();
-		for (const slot of team.split(",")) {
+		for (const slot of signature.split(",")) {
 			if (!slot) continue;
 			const [monsNo, formNo] = slot.split(".").map(Number);
 			const species = resolveSpecies(monsNo, formNo, speciesIdByMonsForm);
@@ -137,7 +187,7 @@ function indexTeams(teams, speciesIdByMonsForm) {
 		}
 		for (const id of entryIds) {
 			if (!teamsByEntry.has(id)) teamsByEntry.set(id, new Set());
-			teamsByEntry.get(id).add(team);
+			teamsByEntry.get(id).add(teamId);
 		}
 	}
 	return teamsByEntry;
@@ -161,6 +211,7 @@ function main() {
 
 	const trainerRows = readYaml(path.join(GAME_FILES_DIR, "TrainerTable.asset")).TrainerPoke || [];
 	const teams = collectTeams(trainerRows);
+	const missableTeams = loadConditionalTeamIds();
 	const teamsByEntry = indexTeams(teams, speciesIdByMonsForm);
 
 	const families = new Map();
@@ -182,9 +233,11 @@ function main() {
 		for (const member of members) {
 			for (const team of teamsByEntry.get(member.id) || []) lineTeams.add(team);
 		}
+		const missable = [...lineTeams].filter(teamId => missableTeams.has(teamId)).length;
 		entries.push({
 			name: dex.species.get(root).name,
 			count: lineTeams.size,
+			missable,
 			perSpecies: members.length > 1
 				? members.map(member =>
 					`${member.name} (${(teamsByEntry.get(member.id) || new Set()).size})`
@@ -192,21 +245,30 @@ function main() {
 				: "",
 		});
 	}
-	entries.sort((a, b) => a.count - b.count || a.name.localeCompare(b.name));
+	// A team the player can miss shouldn't lift a line in the ranking, so order
+	// by appearances that any playthrough is guaranteed to meet.
+	entries.sort((a, b) =>
+		(a.count - a.missable) - (b.count - b.missable) ||
+		a.count - b.count ||
+		a.name.localeCompare(b.name)
+	);
 
-	const lines = ["Evolution Line,Distinct Teams,Species Counts"];
+	const lines = ["Evolution Line,Distinct Teams,Missable Teams,Species Counts"];
 	for (const entry of entries) {
 		lines.push([
 			csvField(entry.name),
 			entry.count,
+			entry.missable,
 			csvField(entry.perSpecies),
 		].join(","));
 	}
 	fs.writeFileSync(OUTPUT_PATH, `${lines.join("\n")}\n`, "utf8");
 
 	const missing = entries.filter(entry => entry.count === 0).length;
+	const onlyMissable = entries.filter(entry => entry.count > 0 && entry.count === entry.missable).length;
 	console.log(`Wrote ${path.relative(ROOT, OUTPUT_PATH)}`);
 	console.log(`${entries.length} lines (${missing} with no appearances), ${teams.size} distinct teams`);
+	console.log(`${missableTeams.size} missable teams, ${onlyMissable} lines only appear in missable teams`);
 }
 
 try {
