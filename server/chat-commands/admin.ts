@@ -13,7 +13,7 @@
 import * as path from 'path';
 import * as child_process from 'child_process';
 import { createRequire } from 'module';
-import { FS, Utils, ProcessManager, SQL, Net } from '../../lib';
+import { FS, Utils, ProcessManager, SQL } from '../../lib';
 
 interface ProcessData {
 	cmd: string;
@@ -1142,7 +1142,7 @@ export const commands: Chat.ChatCommands = {
 	enableladder(target, room, user) {
 		this.checkCan('disableladder');
 		if (!Ladders.disabled) {
-			throw new Chat.ErrorMessage(`/enable - Ladder is already enabled.`);
+			throw new Chat.ErrorMessage(`/enableladder - Ladder is already enabled.`);
 		}
 		Ladders.disabled = false;
 
@@ -1161,7 +1161,7 @@ export const commands: Chat.ChatCommands = {
 			if (u.connected) u.send(`|pm|~|${u.tempGroup}${u.name}|/raw <div class="broadcast-green">${innerHTML}</div>`);
 		}
 	},
-	enableladderhelp: [`/enable - Allows all rated games to update the ladder. Requires: ~`],
+	enableladderhelp: [`/enableladder - Allows all rated games to update the ladder. Requires: ~`],
 
 	lockdown(target, room, user) {
 		this.checkCan('lockdown');
@@ -1322,14 +1322,11 @@ export const commands: Chat.ChatCommands = {
 		if (!targetUser.isUserBot) {
 			return error(`That user is not marked as a bot.`);
 		}
-		try {
-			const raw = await Net(`https://${Config.routes.root}/users/${targetUser.id}`).get();
-			const userData = JSON.parse(raw);
-			if (userData.group === 10) {
-				return error(`User has been flagged as a bot by an administrator. Contact one to remove this status.`);
-			}
-			// user unregged: whatever, undo it
-		} catch {}
+		const [res, err] = await LoginServer.request('setbot', { bot: targetUser.id, remove: true });
+		if (err) {
+			return error(`Error in updating status: ${err.message} (please report to an admin)`);
+		}
+		if (res.actionerror) return error(res.actionerror);
 		targetUser.isUserBot = false;
 		Config.exemptuserbot?.(targetUser);
 		this.globalModlog(`NOTBOT`, targetUser, rest);

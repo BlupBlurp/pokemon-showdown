@@ -233,9 +233,9 @@ export class RandomTeams {
 				return !counter.get('Poison');
 			},
 			Psychic: (movePool, moves, abilities, types, counter, species, teamDetails, isLead, isDoubles) => {
-				if ((isDoubles || species.id === 'bruxish') && movePool.includes('psychicfangs')) return true;
+				if (isDoubles && movePool.includes('psychicfangs')) return true;
 				if (species.id === 'hoopaunbound' && movePool.includes('psychic')) return true;
-				if (['Dark', 'Steel', 'Water'].some(m => types.has(m))) return false;
+				if (['Dark', 'Steel'].some(m => types.has(m))) return false;
 				return !counter.get('Psychic');
 			},
 			Rock: (movePool, moves, abilities, types, counter, species) => !counter.get('Rock') && species.baseStats.atk >= 80,
@@ -436,7 +436,7 @@ export class RandomTeams {
 				}
 			}
 			// Moves with secondary effects:
-			if (move.secondary || move.hasSheerForceBoost) {
+			if (move.secondaries || move.hasSheerForceBoost) {
 				counter.add('sheerforce');
 			}
 			// Moves with low accuracy:
@@ -594,7 +594,7 @@ export class RandomTeams {
 			['thunderbolt', 'discharge'],
 			['gunkshot', ['direclaw', 'poisonjab', 'sludgebomb']],
 			['aurasphere', 'focusblast'],
-			['closecombat', 'drainpunch'],
+			['closecombat', ['drainpunch', 'thunderouskick']],
 			[['dragonpulse', 'spacialrend'], 'dracometeor'],
 			['dragonclaw', 'outrage'],
 			['heavyslam', 'flashcannon'],
@@ -836,6 +836,14 @@ export class RandomTeams {
 		if (species.id === 'smeargle') {
 			if (movePool.includes('spore')) {
 				counter = this.addMove('spore', moves, types, abilities, teamDetails, species, isLead,
+					movePool, teraType, role, isDoubles);
+			}
+		}
+
+		// Enforce Flip Turn on Qwilfish, in both singles and doubles
+		if (species.id === 'qwilfish') {
+			if (movePool.includes('flipturn')) {
+				counter = this.addMove('flipturn', moves, types, abilities, teamDetails, species, isLead,
 					movePool, teraType, role, isDoubles);
 			}
 		}
@@ -1232,7 +1240,7 @@ export class RandomTeams {
 		}
 		if (ability === 'Magic Guard' || (ability === 'Sheer Force' && counter.get('sheerforce'))) return 'Life Orb';
 		if (ability === 'Anger Shell') return this.sample(['Expert Belt', 'Lum Berry', 'Scope Lens', 'Sitrus Berry']);
-		if (moves.has('dragondance') && isDoubles) return 'Clear Amulet';
+		if (moves.has('dragondance') && isDoubles && !moves.has('scaleshot')) return 'Clear Amulet';
 		if (counter.get('skilllink') && ability !== 'Skill Link' && species.id !== 'breloom') return 'Loaded Dice';
 		if (ability === 'Unburden') {
 			return (moves.has('closecombat') || moves.has('leafstorm')) ? 'White Herb' : 'Sitrus Berry';
@@ -1819,14 +1827,14 @@ export class RandomTeams {
 				(this.dex.getEffectiveness('Ice', species) > -2 && types.includes('Water'))
 			);
 			// Dynamically scale limits for different team sizes. The default and minimum value is 1.
-			const limitFactor = Math.round(this.maxTeamSize / 6) || 1;
+			const limit = (base: number) => Math.max(1, Math.round(base * this.maxTeamSize / 6));
 
 			if (!isMonotype && !this.forceMonotype) {
 				let skip = false;
 
 				// Limit two of any type
 				for (const typeName of types) {
-					if (typeCount[typeName] >= 2 * limitFactor) {
+					if (typeCount[typeName] >= limit(2)) {
 						skip = true;
 						break;
 					}
@@ -1838,14 +1846,14 @@ export class RandomTeams {
 					// it's weak to the type
 					if (this.dex.getEffectiveness(typeName, species) > 0) {
 						if (!typeWeaknesses[typeName]) typeWeaknesses[typeName] = 0;
-						if (typeWeaknesses[typeName] >= 3 * limitFactor) {
+						if (typeWeaknesses[typeName] >= limit(3)) {
 							skip = true;
 							break;
 						}
 					}
 					if (this.dex.getEffectiveness(typeName, species) > 1) {
 						if (!typeDoubleWeaknesses[typeName]) typeDoubleWeaknesses[typeName] = 0;
-						if (typeDoubleWeaknesses[typeName] >= limitFactor) {
+						if (typeDoubleWeaknesses[typeName] >= limit(1)) {
 							skip = true;
 							break;
 						}
@@ -1859,17 +1867,17 @@ export class RandomTeams {
 					Object.values(species.abilities).filter(a => ['Dry Skin', 'Fluffy'].includes(a)).length
 				) {
 					if (!typeWeaknesses['Fire']) typeWeaknesses['Fire'] = 0;
-					if (typeWeaknesses['Fire'] >= 3 * limitFactor) continue;
+					if (typeWeaknesses['Fire'] >= limit(3)) continue;
 				}
 
 				// Limit four weak to Freeze-Dry
 				if (weakToFreezeDry) {
 					if (!typeWeaknesses['Freeze-Dry']) typeWeaknesses['Freeze-Dry'] = 0;
-					if (typeWeaknesses['Freeze-Dry'] >= 4 * limitFactor) continue;
+					if (typeWeaknesses['Freeze-Dry'] >= limit(4)) continue;
 				}
 
 				// Limit one level 100 Pokemon
-				if (!this.adjustLevel && (this.getLevel(species, isDoubles) === 100) && numMaxLevelPokemon >= limitFactor) {
+				if (!this.adjustLevel && (this.getLevel(species, isDoubles) === 100) && numMaxLevelPokemon >= limit(1)) {
 					continue;
 				}
 
@@ -1878,7 +1886,7 @@ export class RandomTeams {
 			}
 
 			// Limit three of any type combination in Monotype
-			if (!this.forceMonotype && isMonotype && (typeComboCount[typeCombo] >= 3 * limitFactor)) continue;
+			if (!this.forceMonotype && isMonotype && (typeComboCount[typeCombo] >= limit(3))) continue;
 
 			// The Pokemon of the Day
 			if (potd?.exists && (pokemon.length === 1 || this.maxTeamSize === 1)) species = potd;
@@ -2664,7 +2672,7 @@ export class RandomTeams {
 		const abilitiesLimited: { [k: string]: string } = {
 			toxicdebris: 'toxicSpikes',
 		};
-		const limitFactor = Math.ceil(this.maxTeamSize / 6);
+		const limit = (base: number) => Math.max(1, Math.round(base * this.maxTeamSize / 6));
 		/**
 		 * Weighted random shuffle
 		 * Uses the fact that for two uniform variables x1 and x2, x1^(1/w1) is larger than x2^(1/w2)
@@ -2702,7 +2710,7 @@ export class RandomTeams {
 			let skip = false;
 			if (!this.forceMonotype) {
 				for (const type of types) {
-					if (teamData.typeCount[type] >= 2 * limitFactor && this.randomChance(4, 5)) {
+					if (teamData.typeCount[type] >= limit(2) && this.randomChance(4, 5)) {
 						skip = true;
 						break;
 					}
@@ -2715,7 +2723,7 @@ export class RandomTeams {
 				for (const typeName of this.dex.types.names()) {
 					// it's weak to the type
 					if (this.dex.getEffectiveness(typeName, species) > 0 && this.dex.getImmunity(typeName, types)) {
-						if (teamData.weaknesses[typeName] >= 3 * limitFactor) {
+						if (teamData.weaknesses[typeName] >= limit(3)) {
 							skip = true;
 							break;
 						}
@@ -2733,7 +2741,7 @@ export class RandomTeams {
 				// Drought and Drizzle don't count towards the type combo limit
 				typeCombo = set.ability;
 			}
-			if (!this.forceMonotype && teamData.typeComboCount[typeCombo] >= limitFactor) continue;
+			if (!this.forceMonotype && teamData.typeComboCount[typeCombo] >= limit(1)) continue;
 
 			// Okay, the set passes, add it to our team
 			pokemon.push(set);
@@ -2796,7 +2804,7 @@ export class RandomTeams {
 			for (const type in teamData.weaknesses) {
 				// We reject if our team is triple weak to any type without having a resist
 				if (teamData.resistances[type]) continue;
-				if (teamData.weaknesses[type] >= 3 * limitFactor) return this.randomFactoryTeam(side, ++depth);
+				if (teamData.weaknesses[type] >= limit(3)) return this.randomFactoryTeam(side, ++depth);
 			}
 			// Try to force Stealth Rock on non-Uber teams
 			if (!teamData.has['stealthRock'] && this.factoryTier !== 'Uber') return this.randomFactoryTeam(side, ++depth);
@@ -2961,7 +2969,7 @@ export class RandomTeams {
 			thickfat: ["Ice", "Fire"],
 			levitate: ["Ground"],
 		};
-		const limitFactor = Math.ceil(this.maxTeamSize / 6);
+		const limit = (base: number) => Math.max(1, Math.round(base * this.maxTeamSize / 6));
 		/**
 		 * Weighted random shuffle
 		 * Uses the fact that for two uniform variables x1 and x2, x1^(1/w1) is larger than x2^(1/w2)
@@ -2993,7 +3001,7 @@ export class RandomTeams {
 			let skip = false;
 			if (!this.forceMonotype) {
 				for (const type of types) {
-					if (teamData.typeCount[type] >= 2 * limitFactor && this.randomChance(4, 5)) {
+					if (teamData.typeCount[type] >= limit(2) && this.randomChance(4, 5)) {
 						skip = true;
 						break;
 					}
@@ -3010,7 +3018,7 @@ export class RandomTeams {
 				// Drought and Drizzle don't count towards the type combo limit
 				typeCombo = set.ability;
 			}
-			if (!this.forceMonotype && teamData.typeComboCount[typeCombo] >= limitFactor) continue;
+			if (!this.forceMonotype && teamData.typeComboCount[typeCombo] >= limit(1)) continue;
 
 			const itemData = this.dex.items.get(set.item);
 			if (teamData.has[itemData.id]) continue; // Item Clause
@@ -3078,7 +3086,7 @@ export class RandomTeams {
 		// Quality control we cannot afford for monotype
 		if (!teamData.forceResult && !this.forceMonotype) {
 			for (const type in teamData.weaknesses) {
-				if (teamData.weaknesses[type] >= 3 * limitFactor) return this.randomBSSFactoryTeam(side, ++depth);
+				if (teamData.weaknesses[type] >= limit(3)) return this.randomBSSFactoryTeam(side, ++depth);
 			}
 		}
 
@@ -3244,7 +3252,7 @@ export class RandomTeams {
 		};
 		const movesLimited: { [k: string]: string } = {};
 		const abilitiesLimited: { [k: string]: string } = {};
-		const limitFactor = Math.ceil(this.maxTeamSize / 3);
+		const limit = (base: number) => Math.max(1, Math.round(base * this.maxTeamSize / 3));
 		/**
 		 * Weighted random shuffle
 		 * Uses the fact that for two uniform variables x1 and x2, x1^(1/w1) is larger than x2^(1/w2)
@@ -3276,7 +3284,7 @@ export class RandomTeams {
 			let skip = false;
 			if (!this.forceMonotype) {
 				for (const type of types) {
-					if (teamData.typeCount[type] >= limitFactor && this.randomChance(4, 5)) {
+					if (teamData.typeCount[type] >= limit(1) && this.randomChance(4, 5)) {
 						skip = true;
 						break;
 					}
@@ -3289,7 +3297,7 @@ export class RandomTeams {
 				for (const typeName of this.dex.types.names()) {
 					// it's weak to the type
 					if (this.dex.getEffectiveness(typeName, species) > 0 && this.dex.getImmunity(typeName, types)) {
-						if (teamData.weaknesses[typeName] >= limitFactor) {
+						if (teamData.weaknesses[typeName] >= limit(1)) {
 							skip = true;
 							break;
 						}
@@ -3323,7 +3331,7 @@ export class RandomTeams {
 				// Drought and Drizzle don't count towards the type combo limit
 				typeCombo = set.ability;
 			}
-			if (!this.forceMonotype && teamData.typeComboCount[typeCombo] >= limitFactor) continue;
+			if (!this.forceMonotype && teamData.typeComboCount[typeCombo] >= limit(1)) continue;
 
 			// Okay, the set passes, add it to our team
 			pokemon.push(set);
@@ -3370,7 +3378,7 @@ export class RandomTeams {
 		// Quality control we cannot afford for monotype
 		if (!teamData.forceResult && !this.forceMonotype) {
 			for (const type in teamData.weaknesses) {
-				if (teamData.weaknesses[type] >= limitFactor) return this.random1v1FactoryTeam(side, ++depth);
+				if (teamData.weaknesses[type] >= limit(1)) return this.random1v1FactoryTeam(side, ++depth);
 			}
 		}
 		return pokemon;
