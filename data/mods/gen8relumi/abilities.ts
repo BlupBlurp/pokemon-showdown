@@ -147,6 +147,16 @@ export const Abilities: import("../../../sim/dex-abilities").ModdedAbilityDataTa
 				}
 			},
 		},
+		toxicboost: {
+			inherit: true,
+			desc: "While this Pokemon is poisoned, the power of its physical attacks is multiplied by 2.",
+			shortDesc: "While this Pokemon is poisoned, its physical attacks have [buff]2x power[/buff].",
+			onBasePower(basePower, attacker, defender, move) {
+				if ((attacker.status === "psn" || attacker.status === "tox") && move.category === "Physical") {
+					return this.chainModify(2);
+				}
+			},
+		},
 		shieldsdown: {
 			inherit: true,
 			onStart(pokemon) {

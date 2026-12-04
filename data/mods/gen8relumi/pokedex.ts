@@ -9363,6 +9363,27 @@ export const Pokedex: import("../../../sim/dex-species").ModdedSpeciesDataTable 
 		},
 		inherit: true,
 	},
+	tatsugiricurlymega: {
+		abilities: {
+			"0": "Commander",
+			H: "Storm Drain",
+		},
+		inherit: true,
+	},
+	tatsugiridroopymega: {
+		abilities: {
+			"0": "Commander",
+			H: "Storm Drain",
+		},
+		inherit: true,
+	},
+	tatsugiristretchymega: {
+		abilities: {
+			"0": "Commander",
+			H: "Storm Drain",
+		},
+		inherit: true,
+	},
 	tauros: {
 		baseStats: {
 			atk: 100,
