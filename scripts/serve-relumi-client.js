@@ -14,7 +14,7 @@ const CLIENT_PLAY_DIR = path.resolve(
 	"pokemon-showdown-client",
 	"play.pokemonshowdown.com"
 );
-const PORT = Number(process.env.RELUMI_CLIENT_PORT || 8001);
+const PORT = Number(process.env.RELUMI_CLIENT_PORT || 8080);
 const SERVER_HOST = process.env.RELUMI_SERVER_HOST || "";
 const SERVER_PORT = Number(process.env.RELUMI_SERVER_PORT || 8000);
 const REMOTE_FALLBACK_HOST = "play.pokemonshowdown.com";
